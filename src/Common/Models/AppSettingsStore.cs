@@ -85,6 +85,36 @@ public sealed class AppSettings
     public bool OpenMergedPdfAfterMerge { get; set; } = true;
     /// <summary>合并 PDF 时，是否在输出目录同时保留每张单独的 PDF。默认关闭。</summary>
     public bool KeepIndividualPdfsWhenMerging { get; set; }
+    // ===== [二开-B] 新增开始：信息1分组输出/合并 =====
+    /// <summary>
+    /// [二开-B] 是否按图框"信息1"自动分文件夹存放单张 PDF。默认关闭。
+    /// 说明：输出目录中的 $(信息1) 占位符解析为独立能力，不受本开关影响；
+    /// 本开关仅在输出目录未写占位符时，自动在路径末尾追加"信息1"子文件夹。
+    /// </summary>
+    public bool GroupPdfByInfo1Folder { get; set; }
+    /// <summary>[二开-B] 合并 PDF 时是否按图框"信息1"分组：相同信息1的图纸合并为一个 PDF。默认关闭。</summary>
+    public bool MergePdfByInfo1 { get; set; }
+    // ===== [二开-B] 新增结束 =====
+    // ===== [二开-保存路径] 新增开始：记住用户设置的保存路径 =====
+    /// <summary>
+    /// [二开-保存路径] 保存路径模式是否为"指定文件夹"（按用户设置的路径）。
+    /// true 表示下次打开批打窗口时默认选中「指定文件夹」，并沿用上次填写的路径。
+    /// 默认 false，保持原版"源文件路径"行为。
+    /// 说明：自第五轮起该字段由 SavePathMode 派生（SavePathMode==2 时置 true），
+    /// 保留仅用于兼容早期 r3/r4 版本的 Settings.json。
+    /// </summary>
+    public bool UseCustomOutputDirectory { get; set; }
+    /// <summary>[二开-保存路径] 用户上次填写的自定义输出目录（可为含 $(信息1) 的参数化路径）。</summary>
+    public string CustomOutputDirectoryPath { get; set; } = "";
+    /// <summary>
+    /// [二开-保存路径] 保存路径模式（下拉框索引），作为参数持久化保存：
+    /// 0 = 源文件路径（与原版默认一致，现有用户升级后保持此项）；
+    /// 1 = 源文件路径/输出格式（如 PDF）；
+    /// 2 = 指定文件夹（按用户设置的路径，配合 CustomOutputDirectoryPath）。
+    /// 默认 0，避免升级后把原「源文件路径」改成「指定文件夹」。
+    /// </summary>
+    public int SavePathMode { get; set; } = 0;
+    // ===== [二开-保存路径] 新增结束 =====
 
     /// <summary>
     /// 打印面板「打印签名」复选框：本次出图是否盖手写签名类槽位。默认勾选。
@@ -171,6 +201,12 @@ public sealed class AppSettings
     public bool DirectoryDrawGridLines { get; set; } = true;
     /// <summary>生成目录时询问单栏最大高度并启用向右分栏（右栏重复表头）。默认关闭。</summary>
     public bool DirectoryAskTableBreak { get; set; }
+    // ===== [二开-功能1] 新增开始：目录图号统一前缀 =====
+    /// <summary>[二开-功能1] 生成图纸目录时，是否为图号统一加上前缀文本。默认关闭，保持原版行为。</summary>
+    public bool DirectoryDrawingNumberPrefixEnabled { get; set; }
+    /// <summary>[二开-功能1] 图号统一前缀文本，例如 "暖施-"。仅当 DirectoryDrawingNumberPrefixEnabled 开启时生效。</summary>
+    public string DirectoryDrawingNumberPrefix { get; set; } = "";
+    // ===== [二开-功能1] 新增结束 =====
     public List<DirectoryColumnSetting> DirectoryColumns { get; set; } = new();
     /// <summary>
     /// 用户自定义打印比例，语义与内置比例一致：图面尺寸 / 比例 = 纸张毫米尺寸。
@@ -452,6 +488,25 @@ public static class AppSettingsStore
         settings.TitleBlockTagInfo2 = (settings.TitleBlockTagInfo2 ?? "").Trim();
         settings.RasterExportDpi = RasterExportSettings.NormalizeDpi(settings.RasterExportDpi);
         settings.RasterExportJpegQuality = RasterExportSettings.NormalizeJpegQuality(settings.RasterExportJpegQuality);
+
+        // [二开-保存路径] 保存路径模式校验：0/1/2 都合法并保持记忆，不再强制改回 2。
+        // 非法索引回落到 0（源文件路径，与原版默认一致）。
+        // 现有主线 Settings.json 没有 SavePathMode 时，属性默认 0，升级后仍为「源文件路径」。
+        // 兼容早期二开 r3/r4：只有 UseCustomOutputDirectory=true、SavePathMode 仍为 0 时，视为「指定文件夹」。
+        if (settings.SavePathMode < 0 || settings.SavePathMode > 2)
+        {
+            settings.SavePathMode = 0;
+        }
+        if (settings.UseCustomOutputDirectory && settings.SavePathMode == 0)
+        {
+            settings.SavePathMode = 2;
+        }
+        // 与 SavePathMode 保持一致：指定文件夹模式才置 UseCustomOutputDirectory 为 true。
+        settings.UseCustomOutputDirectory = settings.SavePathMode == 2;
+        if (settings.CustomOutputDirectoryPath == null)
+        {
+            settings.CustomOutputDirectoryPath = "";
+        }
 
         return settings;
     }
