@@ -195,6 +195,12 @@ public sealed class PlotJob
     public bool RequiresCustomPaperRegistration { get; set; }
     /// <summary>本作业打印样式（CTB）；空则使用批打窗体当前选择的样式。</summary>
     public string StyleSheet { get; set; } = "";
+
+    /// <summary>
+    /// 清单行内“打印样式”下拉候选（仅 UI 使用，不参与打印）。
+    /// 默认指向 PlotStyleManager.StyleChoices 共享列表；窗体载入 CTB 后刷新，之后创建的作业自动拿到新列表。
+    /// </summary>
+    public IReadOnlyList<string> StyleOptions { get; set; } = PlotStyleManager.StyleChoices;
     /// <summary>打印区域 4 个实际 WCS 角点，格式 [x0,y0,x1,y1,x2,y2,x3,y3]。null 时用 Min/Max。</summary>
     public double[]? CornerPoints { get; set; }
 
@@ -206,6 +212,14 @@ public sealed class PlotJob
 
     /// <summary>图框内容在 WCS 中的原始旋转角（0~360）。当前扫描器尚未填充，默认为 0。</summary>
     public double ContentRotationDegreesRaw { get; set; }
+
+    /// <summary>
+    /// 本次出图实际写入的出图旋转（PlotRotation，逆时针为正，0/90/180/270）。仅运行期使用，供盖章锚点跟随图框局部右下角。
+    /// </summary>
+    public int AppliedPlotRotationCcwDegrees { get; set; }
+
+    /// <summary>出图前是否已按任务 UCS（图框局部 X 或扫描时 UCS）扭转视图，使该 X 轴在显示坐标中水平向右。</summary>
+    public bool PlotViewAlignedToJobUcs { get; set; }
 }
 
 public enum TitleBlockScanScope

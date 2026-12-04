@@ -1,6 +1,6 @@
 # LA批量打印
 
-一个面向 ZWCAD 和 AutoCAD 的 .NET 批量打印插件。插件可以学习图框块，识别图名、图号、图幅和比例，支持跨文件批量扫描，并输出 PDF、PNG、JPG、DWF 或按图框拆分 DWG。当前版本：v1.15.12。
+一个面向 ZWCAD 和 AutoCAD 的 .NET 批量打印插件。插件可以学习图框块，识别图名、图号、图幅和比例，支持跨文件批量扫描，并输出 PDF、PNG、JPG、DWF 或按图框拆分 DWG。当前版本：v1.15.13。
 
 ## 使用教程
 
@@ -39,6 +39,7 @@ AutoCAD 2015 ~ 2024 全系列共用同一个 `AcadBatchPlot.dll`，使用 .NET F
 - 文件名规则：在设置中用 `A/B/C/D/E/F/G/T/N` 分别表示图号、版次、图名、日期、信息1、信息2、设计阶段、图幅、序号；序号可设置起始值、固定补零位数（0 表示不补零）或按清单总张数自动推断位数。用反斜杠转义占位字母（如 `\A` 输出字母 `A`），非法文件名字符自动替换为 `_`。
 - 重名处理：默认覆盖，也可在设置中改为自动追加序号。
 - 清单编辑：可在批量打印界面修改图名、图号，并同步回当前打开的 CAD 图纸文字。
+- 行级打印样式：通用打印与图框打印清单每张图可单独选择 CTB 打印样式；默认"（跟随全局）"按顶部 CTB 下拉当前值打印，多文件批打的行会显示扫描窗口为该文件选择的样式；右键"批量修改打印样式"可为选中行统一设置。DWG 拆图模式不显示该列。
 - 图号图名标红：图框块批量打印清单中，重复图号、重复图名会显示为红色。
 - 清单排序：右键菜单"移到第一个"可调整打印顺序。
 - 图纸目录：根据识别清单在当前 CAD 生成目录表格，表头为"序号、图号、图名、图幅、备注"。
@@ -203,7 +204,7 @@ AutoCAD 2025 ~ 2027 如果菜单栏未显示，可以执行 `ZBP_SHOW_PANEL` 打
 | --- | --- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 架构与主流程（命令、扫描、打印、拆图内核） |
 | [docs/用户使用说明.md](docs/用户使用说明.md) | 安装、菜单与常见问题 |
-| [docs/RELEASE_NOTES_v1.15.12.md](docs/RELEASE_NOTES_v1.15.12.md) | 当前版本发布说明 |
+| [docs/RELEASE_NOTES_v1.15.13.md](docs/RELEASE_NOTES_v1.15.13.md) | 当前版本发布说明 |
 | [docs/tutorial.html](docs/tutorial.html) | 图文教程 |
 
 ## 开发
@@ -258,10 +259,10 @@ dotnet build src\BatchPlotter\BatchPlotter.csproj -c Release
 生成本地发布目录与四组 ZIP：
 
 ```powershell
-.\scripts\package-release.ps1 -Version 1.15.12
+.\scripts\package-release.ps1 -Version 1.15.13
 ```
 
-输出位于 `release\v1.15.12\`，包含 ZWCAD、ZWCAD 2024、AutoCAD 2015–2024、AutoCAD 2025–2027 四组完整安装目录和对应压缩包。
+输出位于 `release\v1.15.13\`，包含 ZWCAD、ZWCAD 2024、AutoCAD 2015–2024、AutoCAD 2025–2027 四组完整安装目录和对应压缩包。
 
 ### 双平台同步（默认）
 
@@ -282,7 +283,7 @@ dotnet build src\BatchPlotter\BatchPlotter.csproj -c Release
 一键发版（打包 → 打 tag → 双推 → 两侧创建 Release 并上传 ZIP）：
 
 ```powershell
-.\scripts\publish-release.ps1 -Version 1.15.12
+.\scripts\publish-release.ps1 -Version 1.15.13
 ```
 
 Gitee 需本机已保存凭据（私人令牌），或设置环境变量 `GITEE_TOKEN`。`git push origin` 已配置双 `pushurl`，日常推送也会同时到两边。

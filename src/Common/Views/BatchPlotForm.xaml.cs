@@ -176,11 +176,14 @@ public sealed partial class BatchPlotForm : Window
                 .Where(value => !string.IsNullOrWhiteSpace(value))
                 .ToList();
             _dwfPlotDevice = FindDwfPlotDevice(devices, dwfInstall.DeviceName);
-            foreach (var style in PlotStyleManager.GetAvailableCtbStyles())
+            var availableStyles = PlotStyleManager.GetAvailableCtbStyles();
+            foreach (var style in availableStyles)
             {
                 _styleCombo.Items.Add(style);
             }
 
+            // 清单行内“打印样式”下拉候选与顶部 CTB 下拉同源。
+            PlotStyleManager.RefreshStyleChoices(availableStyles);
             PlotStyleManager.RestoreSavedStyle(_styleCombo, _settings.LastStyleSheet);
         }
         catch (Exception ex)
@@ -254,6 +257,7 @@ public sealed partial class BatchPlotForm : Window
         SortAndRefreshOutputPaths(scannedJobs);
         ScheduleSequenceOverlayForCurrentJobs();
         AppendLog("INFO", $"扫描当前图完成，识别 {_jobs.Count} 张。");
+        ShowUnmatchedReferenceNotes();
     }
 
     /// <summary>
@@ -301,7 +305,12 @@ public sealed partial class BatchPlotForm : Window
                     _settings.PaperMatchToleranceMm);
                 if (scannedJobs.Count == 0)
                 {
-                    System.Windows.MessageBox.Show("选中对象中未识别到任何图框。", "批量打印", MessageBoxButton.OK, MessageBoxImage.Information);
+                    var unmatched = TitleBlockScanner.DrainUnmatchedReferenceNotes();
+                    System.Windows.MessageBox.Show(
+                        "选中对象中未识别到任何图框。" + (unmatched.Count > 0 ? "\n" + string.Join("\n", unmatched) : ""),
+                        "批量打印",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
                     return;
                 }
             }
@@ -316,6 +325,7 @@ public sealed partial class BatchPlotForm : Window
             var mergedJobs = MergePlotJobs(_jobs, scannedJobs);
             SortAndRefreshOutputPaths(mergedJobs);
             ScheduleSequenceOverlayForCurrentJobs();
+            ShowUnmatchedReferenceNotes();
             AppendLog(
                 "INFO",
                 prompt.Scope != null
@@ -546,6 +556,7 @@ public sealed partial class BatchPlotForm : Window
             added,
             rescannedSpaceKeys,
             job => job));
+        ShowUnmatchedReferenceNotes();
         // 多文件批打识别结果一律不画临时红框和数字（即使勾选的是当前图）。
         _suppressSequenceOverlayFromMultiFile = true;
         ClearSequenceOverlay();
@@ -560,6 +571,24 @@ public sealed partial class BatchPlotForm : Window
         }
     }
 
+    /// <summary>把扫描中「参照/绑定块未命中图框库」的说明追加到状态栏（不依赖打印日志开关）。</summary>
+    private void ShowUnmatchedReferenceNotes()
+    {
+        var notes = TitleBlockScanner.DrainUnmatchedReferenceNotes();
+        if (notes.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var note in notes)
+        {
+            AppendLog("WARN", note);
+        }
+
+        var shown = string.Join("；", notes.Take(3));
+        var more = notes.Count > 3 ? $" 等 {notes.Count} 处" : "";
+        _statusLabel.Text += $" 提示：{shown}{more}。";
+    }
     private List<PlotJob> ScanExternalFile(
         string file,
         TitleBlockLibrary library,
@@ -591,6 +620,16 @@ public sealed partial class BatchPlotForm : Window
         using var db = new Database(false, true);
         db.ReadDwgFile(file, FileOpenMode.OpenForReadAndAllShare, true, "");
         db.CloseInput(true);
+        // 与出图侧载路径一致：先解析外部参照，参照内部的图框块才能被扫描到。
+        try
+        {
+            db.ResolveXrefs(true, false);
+        }
+        catch (Exception ex)
+        {
+            AppendLog("WARN", $"解析外部参照失败，按未解析状态扫描 {file}：{ex.Message}");
+        }
+
         return TitleBlockScanner.Scan(
             db,
             library,
@@ -832,6 +871,7 @@ public sealed partial class BatchPlotForm : Window
                                      && _settings.TitleBlockBatchSortMode != TitleBlockSortMode.Spatial;
         _markNotPrintItem.IsEnabled = enabled;
         _deleteItem.IsEnabled = enabled;
+        _changeStyleItem.IsEnabled = enabled && !IsDwgOutput;
         if (!enabled)
         {
             e.Handled = true;
@@ -839,6 +879,39 @@ public sealed partial class BatchPlotForm : Window
     }
 
     private void MoveToFirst_Click(object sender, RoutedEventArgs e) => MoveCurrentJobToFirst();
+
+    private void BatchChangeStyle_Click(object sender, RoutedEventArgs e) => BatchChangeHighlightedStyle();
+
+    /// <summary>右键“批量修改打印样式”：为高亮选中的图纸行统一设置行级 CTB；默认项写回空串表示跟随顶部下拉。</summary>
+    private void BatchChangeHighlightedStyle()
+    {
+        _grid.CommitEdit(DataGridEditingUnit.Row, true);
+        var jobs = GetHighlightedJobs();
+        if (jobs.Count == 0)
+        {
+            System.Windows.MessageBox.Show("没有高亮选中的图纸行。", "批量打印", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var chosen = PlotStyleManager.PromptStyle(
+            this,
+            "批量修改打印样式",
+            $"为选中的 {jobs.Count} 张图纸统一设置打印样式；选“{PlotStyleManager.DefaultStyleOption}”时按顶部 CTB 下拉当前值打印。",
+            jobs[0].StyleSheet);
+        if (chosen == null)
+        {
+            return;
+        }
+
+        foreach (var job in jobs)
+        {
+            job.StyleSheet = chosen;
+        }
+
+        AppendLog("INFO", $"批量修改打印样式：{jobs.Count} 张 → {(string.IsNullOrWhiteSpace(chosen) ? "（跟随全局）" : chosen)}。");
+        // 行内下拉由 DataTemplate 重新生成时刷新；强制刷新当前单元格的显示。
+        _grid.Items.Refresh();
+    }
 
     private void MarkNotPrint_Click(object sender, RoutedEventArgs e) => MarkHighlightedJobsNotPrint();
 
@@ -2250,6 +2323,10 @@ public sealed partial class BatchPlotForm : Window
         {
             control.IsEnabled = plotOutput;
         }
+        // DWG 拆图不走 CTB，行级“打印样式”列与顶部 CTB 下拉一起隐藏。
+        _rowStyleColumn.Visibility = plotOutput
+            ? System.Windows.Visibility.Visible
+            : System.Windows.Visibility.Collapsed;
         _styleSettingsButton.IsEnabled = plotOutput && _styleCombo.SelectedIndex >= 0;
         _mergePdfCheckBox.IsEnabled = IsPdfOutput;
         _plotSignatureCheckBox.IsEnabled = IsPdfOutput;
@@ -2343,6 +2420,7 @@ public sealed partial class BatchPlotForm : Window
             progress.Report(0, selected.Count, "准备自定义纸张与输出路径…");
             PumpMessages();
 
+            StampSkipNotices.Reset();
             var results = PdfRasterExport.PlotMany(
                 selected,
                 device,
@@ -2450,6 +2528,8 @@ public sealed partial class BatchPlotForm : Window
                 summary += "\n\n失败项:\n" + string.Join("\n", failed);
             }
 
+            summary += StampSkipNotices.BuildSummaryText();
+
             CloseProgressUi();
             System.Windows.MessageBox.Show(this, summary, "批量打印", MessageBoxButton.OK, failed.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
 
@@ -2469,7 +2549,7 @@ public sealed partial class BatchPlotForm : Window
             var printLogPath = SavePrintLogIfEnabled();
             var printLogText = string.IsNullOrWhiteSpace(printLogPath) ? "" : $"\n日志: {printLogPath}";
             CloseProgressUi();
-            System.Windows.MessageBox.Show(this, $"打印已停止。\n已完成 {completed} / {selected.Count} 张。{printLogText}", "批量打印", MessageBoxButton.OK, MessageBoxImage.Information);
+            System.Windows.MessageBox.Show(this, $"打印已停止。\n已完成 {completed} / {selected.Count} 张。{printLogText}" + StampSkipNotices.BuildSummaryText(), "批量打印", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
@@ -3028,6 +3108,23 @@ public sealed class RowIndexConverter : IValueConverter
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
         => throw new NotSupportedException();
+}
+
+/// <summary>
+/// 行级打印样式下拉绑定转换：空 StyleSheet 显示为“（跟随全局）”，选中默认项时写回空串。
+/// 通用打印与图框打印的“打印样式”列共用。
+/// </summary>
+public sealed class StyleChoiceConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        => string.IsNullOrWhiteSpace(value as string)
+            ? PlotStyleManager.DefaultStyleOption
+            : value!;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => string.Equals(value as string, PlotStyleManager.DefaultStyleOption, StringComparison.Ordinal)
+            ? ""
+            : value as string ?? "";
 }
 
 /// <summary>
